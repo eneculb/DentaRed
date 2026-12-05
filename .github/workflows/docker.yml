@@ -1,0 +1,17 @@
+name: Docker
+on:
+  pull_request:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build de la imagen
+        run: docker build -t dentared:pr .
+      - name: Escaneo con Trivy (informativo, no bloquea)
+        run: |
+          docker run --rm -v /var/run/docker.sock:/var/run/docker.sock \
+            aquasec/trivy:0.76.2 image --severity HIGH,CRITICAL --exit-code 0 dentared:pr
