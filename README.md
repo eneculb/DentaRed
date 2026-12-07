@@ -21,14 +21,13 @@ flowchart LR
   - **Amazon CloudFront:** sirve la página por HTTPS y es el único que puede leer el bucket, gracias a Origin Access Control (OAC).
   - **IAM + OIDC (pendiente):** el diseño es que GitHub Actions reciba credenciales temporales de un rol que solo acepte el environment `production` de este repo, sin access keys guardadas. Las políticas ya están en `infra/`, pero el proveedor OIDC no se pudo crear porque la cuenta requiere activar las características avanzadas.
   - **AWS Budgets:** alerta de USD 5 mensual, con aviso al 80 %.
-- **Costo estimado:** ≈ USD 0 al mes, dentro de la capa gratuita. La alerta de Budgets avisa si algo se sale de lo esperado.
+- **Costo estimado:** ≈ USD 0 al mes, cubierto por los créditos del plan gratuito de AWS. La alerta de Budgets avisa si algo se sale de lo esperado.
 - **No usamos** servicios con costo fijo (WAF, NAT Gateway, Route 53).
 - **Limpieza:** todo se elimina después de la evaluación. Los pasos están en [`infra/README.md`](infra/README.md#7-limpieza-jueves-10).
 
-> **Estado:** S3, CloudFront (OAC + HTTPS) y Budgets están operativos. El proveedor OIDC y el rol IAM están pendientes: la cuenta no permite crear proveedores de identidad sin activar las características avanzadas (no se que hacer en ese caso).
+> **Estado:** S3, CloudFront (OAC + HTTPS) y Budgets están operativos. El proveedor OIDC y el rol IAM están pendientes: la cuenta no permite crear proveedores de identidad sin activar sus características avanzadas. Mientras no estén creados, el CD no puede entrar a AWS.
 
 ## Equipo
 
 - **P1 · Elias Necul** (`eneculb`): repositorio, ruleset de `main` (PR obligatorio, 1 aprobación, checks requeridos, sin bypass), Secret Scanning y Push Protection, y landing React + Vite con la versión en el footer y en la etiqueta `meta`.
-
 - **P4 · Benjamin Delgado** (`benyiyiiyi`): infraestructura AWS: bucket S3 privado, CloudFront con OAC y HTTPS, acceso a AWS desde GitHub por OIDC con un rol de mínimo privilegio, environment `production` y control de costos con AWS Budgets.
