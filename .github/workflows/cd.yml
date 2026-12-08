@@ -1,0 +1,58 @@
+name: CD
+on:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+  id-token: write # para pedir el token OIDC que acepta el rol de AWS
+concurrency:
+  group: produccion
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: production
+      url: ${{ vars.PROD_URL }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Versión = hash corto del commit
+        run: echo "VERSION=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - name: Build de la imagen
+        run: docker build --build-arg VITE_APP_VERSION="$VERSION" -t dentared:"$VERSION" .
+
+      - name: Extraer los archivos estáticos de la imagen
+        run: |
+          docker create --name extraer dentared:"$VERSION"
+          docker cp extraer:/usr/share/nginx/html ./sitio
+          docker rm extraer
+          grep -q "content=\"$VERSION\"" sitio/index.html
+
+      - name: Credenciales temporales por OIDC (sin access keys)
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          aws-region: us-east-2
+
+      - name: Publicar en S3
+        run: aws s3 sync ./sitio "s3://${{ secrets.S3_BUCKET }}" --delete
+
+      - name: Invalidar la caché de CloudFront
+        run: aws cloudfront create-invalidation --distribution-id "${{ secrets.CF_DISTRIBUTION_ID }}" --paths "/*"
+
+      - name: Verificar con curl que producción sirve la versión nueva
+        env:
+          PROD_URL: ${{ vars.PROD_URL }}
+        run: |
+          for intento in $(seq 1 20); do
+            if curl -fsS "$PROD_URL" | grep -q "content=\"$VERSION\""; then
+              echo "Producción muestra la versión $VERSION"
+              exit 0
+            fi
+            echo "Intento $intento: aún no aparece $VERSION, espero 15 s"
+            sleep 15
+          done
+          echo "Producción no muestra la versión $VERSION después de 5 minutos"
+          exit 1
