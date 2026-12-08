@@ -5,7 +5,7 @@ Todo está en la región **us-east-2 (Ohio)** y los recursos llevan la etiqueta 
 
 > **Nota sobre la región:** el instructivo pedía `sa-east-1`, pero la cuenta se creó con la nueva experiencia de AWS ("Proyectos"), que trabaja en una sola región (`us-east-2`) salvo que se activen las funciones avanzadas. Como CloudFront entrega el contenido desde ubicaciones cercanas al usuario, la región del bucket no afecta la velocidad para usuarios en Chile ni el costo.
 
-> Los archivos JSON usan marcadores: `<CUENTA>` (ID de la cuenta AWS, 12 dígitos), `<BUCKET>`, y `<DIST_ID>`. El repositorio va escrito tal cual (`eneculb/DentaRed`): es público y el `sub` distingue mayúsculas.
+> Los archivos JSON usan marcadores: `<CUENTA>` (ID de la cuenta AWS, 12 dígitos), `<BUCKET>`, y `<DIST_ID>`. El repositorio va escrito tal cual: el `sub` distingue mayúsculas. El repo tiene activado el *immutable subject* de GitHub, así que el token OIDC trae el `sub` con los IDs numéricos del dueño y del repo (`repo:eneculb@271840254/DentaRed@1483109683:environment:production`). La política acepta ese formato y también el simple (`repo:eneculb/DentaRed:environment:production`).
 > **No reemplaces los marcadores en el repositorio.** Los valores reales solo se escriben en la consola de AWS y en los Secrets de GitHub.
 
 ## Archivos
@@ -65,7 +65,7 @@ El workflow de CD debe tener `environment: production` y `permissions: id-token:
 
 | Error | Causa probable |
 |---|---|
-| `Not authorized to perform sts:AssumeRoleWithWebIdentity` | El `sub` de la política de confianza no coincide. Debe decir exactamente `repo:eneculb/DentaRed:environment:production` (respeta mayúsculas). Revisar también que el job declare `environment: production` y `id-token: write`. |
+| `Not authorized to perform sts:AssumeRoleWithWebIdentity` | El `sub` de la política de confianza no coincide. Debe incluir `repo:eneculb@271840254/DentaRed@1483109683:environment:production`, que es el formato que manda GitHub con *immutable subject* activo (respeta mayúsculas). El `sub` real que llegó se ve en CloudTrail, evento `AssumeRoleWithWebIdentity`. Revisar también que el job declare `environment: production` y `id-token: write`. |
 | `AccessDenied` al leer la URL de CloudFront | Falta la bucket policy de OAC, o el origen usa el endpoint de sitio web en vez del REST. |
 | `AccessDenied` en `aws s3 sync` | El `<BUCKET>` de la política de permisos no coincide con el bucket real. |
 | La página no cambia después del deploy | Falta la invalidación (`aws cloudfront create-invalidation --paths "/*"`). |
