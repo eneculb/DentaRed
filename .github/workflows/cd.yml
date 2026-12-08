@@ -43,7 +43,9 @@ jobs:
         env:
           BUCKET: ${{ secrets.S3_BUCKET }}
         run: |
-          aws s3 sync ./sitio/assets "s3://$BUCKET/assets" --delete \
+          # Sin --delete: los bundles viejos (con hash) se conservan para no romper
+          # a quien aún tenga el index.html anterior durante el deploy
+          aws s3 sync ./sitio/assets "s3://$BUCKET/assets" \
             --cache-control "public,max-age=31536000,immutable"
           aws s3 sync ./sitio "s3://$BUCKET" --delete --exclude "assets/*" \
             --cache-control "no-cache"
