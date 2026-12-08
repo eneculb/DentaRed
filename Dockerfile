@@ -13,7 +13,7 @@ ENV VITE_APP_VERSION=$VITE_APP_VERSION
 RUN npm run build
 
 # Etapa 2: nginx sin privilegios, solo con los archivos compilados
-FROM nginxinc/nginx-unprivileged:1.30-alpine AS runtime
+FROM nginxinc/nginx-unprivileged:1.30-alpine-slim AS runtime
 COPY --from=builder /app/dist /usr/share/nginx/html
 EXPOSE 8080
 USER 101
