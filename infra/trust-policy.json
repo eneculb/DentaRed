@@ -11,7 +11,10 @@
       "Condition": {
         "StringEquals": {
           "token.actions.githubusercontent.com:aud": "sts.amazonaws.com",
-          "token.actions.githubusercontent.com:sub": "repo:eneculb/DentaRed:environment:production"
+          "token.actions.githubusercontent.com:sub": [
+            "repo:eneculb@271840254/DentaRed@1483109683:environment:production",
+            "repo:eneculb/DentaRed:environment:production"
+          ]
         }
       }
     }
