@@ -46,8 +46,8 @@ flowchart LR
         K[job docker<br/>docker build · Trivy]
     end
     CI -- "checks en verde<br/>+ 1 aprobación" --> M[merge en main]
-    M --> CD[CD · environment production<br/>imagen → S3 → CloudFront]
-    CD --> P((Producción HTTPS))
+    M --> CD[CD · environment production<br/>imagen → archivos → OIDC → S3 → CloudFront]
+    CD --> V[verificación con curl<br/>meta app-version] --> P((Producción HTTPS))
 ```
 
 ### CI (en cada pull request hacia `main`)
@@ -61,11 +61,54 @@ Las pruebas (`src/App.test.jsx`) verifican que se muestra la marca DentaRed, que
 
 ### CD (al hacer merge en `main`)
 
-Corre en el environment `production` (solo la rama `main` puede usarlo): construye la imagen con `VITE_APP_VERSION` = hash corto del commit, extrae de ella los archivos de `/usr/share/nginx/html`, entra a AWS por OIDC (sin access keys), publica en S3, invalida la caché de CloudFront y verifica con `curl` que la versión nueva aparece en la URL de producción.
+Corre en `.github/workflows/cd.yml` dentro del environment `production` (restringido solo a `main`):
+
+1. **Build único de artefacto:** construye la imagen Docker pasando `VITE_APP_VERSION` = hash corto del commit (`GITHUB_SHA`).
+2. **Extracción desde la imagen:** ejecuta `docker create` + `docker cp` para extraer `/usr/share/nginx/html`. Así se publica exactamente lo mismo que probó el CI (un solo artefacto por versión).
+3. **Autenticación OIDC:** solicita credenciales temporales al rol IAM en `us-east-2` mediante GitHub OIDC, sin access keys guardadas.
+4. **Publicación en S3:** sincroniza `assets/` (con hash en el nombre) con `Cache-Control: public,max-age=31536000,immutable`, y sube `index.html` con `Cache-Control: no-cache`.
+5. **Invalidación en CloudFront:** invalida `/*` para servir la versión nueva de inmediato.
+6. **Verificación posterior:** ejecuta `curl -fsS` contra `PROD_URL` (hasta 20 intentos cada 15 s) buscando `content="<hash>"` en `<meta name="app-version">`. Si no aparece tras 5 minutos, el workflow falla en rojo.
+
+También admite ejecución manual (`workflow_dispatch`) para re-desplegar `main` sin crear un commit nuevo, además de **Re-run jobs** en GitHub Actions.
+
+### Tiempos medidos
+
+| Etapa | Workflow / Job | Duración medida | Referencia |
+|---|---|---|---|
+| CI | `ci.yml` · `calidad` | 19 s | PR #8 (`55f1105`) |
+| CI | `docker.yml` · `docker` | 28 s (en paralelo con `calidad`) | PR #8 (`55f1105`) |
+| CD | `cd.yml` · `deploy` | 36 s (primer deploy real) / 24 s | `43a8623` / `bbbb075` |
+| **Total CI + CD** | **Flujo completo** | **≈ 1 min** (meta: < 5 min) | Sin incluir tiempo de aprobación humana |
+
+## Estructura del repositorio
+
+```text
+.
+├── .github/workflows/
+│   ├── cd.yml              # Despliegue continuo a S3 + CloudFront (merge en main)
+│   ├── ci.yml              # Job calidad (npm ci, lint, pruebas, npm audit)
+│   └── docker.yml          # Job docker (build de imagen + Trivy informativo)
+├── infra/                  # Políticas IAM (OIDC, permisos, bucket) y guía AWS
+├── public/                 # Recursos públicos estáticos
+├── src/
+│   ├── components/         # Header, Hero, Servicios, Contacto, Footer
+│   ├── App.jsx
+│   └── App.test.jsx        # Pruebas unitarias (Vitest + Testing Library)
+├── .dockerignore
+├── .nvmrc                  # Node 24
+├── compose.yaml
+├── Dockerfile              # Multi-stage (Node builder + nginx unprivileged)
+├── eslint.config.js
+├── index.html              # Incluye <meta name="app-version">
+├── package.json
+└── vite.config.js
+```
 
 ## Reglas del repositorio
 
 - **Ruleset `proteger-main`** sobre `main`: PR obligatorio con 1 aprobación, se descartan las aprobaciones viejas al subir commits nuevos, checks requeridos `calidad` y `docker`, sin force push ni borrado. La lista de bypass está vacía: ni el dueño del repo puede saltársela.
+- **Flujo de ramas:** ramas `feature/*` creadas desde `main` → PR → checks `calidad` y `docker` en verde + 1 aprobación de otro integrante → merge en `main` → CD automático.
 - Se trabaja en ramas `feature/<tema>` creadas desde `main`. El autor de un PR nunca lo aprueba.
 - **Secret Scanning y Push Protection** activos. No hay claves en el código: AWS se usa con OIDC y los datos del despliegue están en los Secrets del environment `production` (`AWS_ROLE_ARN`, `S3_BUCKET`, `CF_DISTRIBUTION_ID`) y en la variable `PROD_URL`.
 
@@ -92,7 +135,7 @@ flowchart LR
 - **No usamos** servicios con costo fijo (WAF, NAT Gateway, Route 53).
 - **Limpieza:** todo se elimina después de la evaluación. Los pasos están en [`infra/README.md`](infra/README.md#7-limpieza-jueves-10).
 
-> **Estado:** S3, CloudFront (OAC + HTTPS), Budgets, el proveedor OIDC y el rol IAM están operativos. El environment `production` (solo `main`) tiene los Secrets `AWS_ROLE_ARN`, `S3_BUCKET` y `CF_DISTRIBUTION_ID` y la variable `PROD_URL`.
+> **Estado:** S3, CloudFront (OAC + HTTPS), Budgets, el proveedor OIDC y el rol IAM están operativos. El environment `production` (solo `main`) tiene los Secrets `AWS_ROLE_ARN`, `S3_BUCKET` y `CF_DISTRIBUTION_ID` y la variable `PROD_URL`. El CD está operativo: primer deploy real en `43a8623` y versión vigente visible en el footer.
 
 ## Equipo
 
@@ -100,4 +143,16 @@ flowchart LR
 - **P2 · Isaac Andrade** (`Isaac-Andrade970`): imagen Docker multi-stage (Node compila, nginx sin privilegios sirve con el usuario 101 en el puerto 8080), `.dockerignore`, `compose.yaml` y job `docker` del CI con build y escaneo Trivy.
 - **P3**: calidad e integración continua: ESLint, 3 pruebas con Vitest y Testing Library, y job `calidad` del CI (`npm ci`, lint, pruebas y `npm audit`).
 - **P4 · Benjamin Delgado** (`benyiyiiyi`): infraestructura AWS: bucket S3 privado, CloudFront con OAC y HTTPS, acceso a AWS desde GitHub por OIDC con un rol de mínimo privilegio, datos del environment `production` y control de costos con AWS Budgets.
-- **P5**: despliegue continuo (`cd.yml`) y documentación.
+- **P5 · Favio Muñoz**: despliegue continuo (`cd.yml`: imagen → S3 → CloudFront con OIDC y verificación con `curl`), medición de tiempos, Plan B y README.
+
+## Plan B (demo)
+
+En caso de contingencia durante la presentación en vivo, el último run exitoso del CD queda registrado aquí:
+
+- **Último run exitoso de CD:** https://github.com/eneculb/DentaRed/actions/runs/48158117869 (commit `bbbb075`)
+
+> Se reemplaza el miércoles 9 por el run del último merge antes de las 22:00 h, junto con capturas de cada paso.
+
+## Uso de IA
+
+Se utilizaron asistentes de IA (Claude y Gemini en Antigravity) como apoyo para redactar documentación y revisar workflows. Todo cambio fue revisado, probado y aprobado por integrantes del equipo mediante pull requests; ningún secreto ni credencial fue compartido con la IA.
