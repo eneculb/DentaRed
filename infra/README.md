@@ -49,6 +49,15 @@ Todo está en la región **us-east-2 (Ohio)** y los recursos llevan la etiqueta 
 3. Agregar una política inline con el contenido de `permissions-policy.json`, también con los valores reales.
 4. **Nunca crear access keys de IAM.**
 
+### Editar la política de confianza de un rol que ya existe
+
+Si el rol ya está creado y el CD falla con `Not authorized to perform sts:AssumeRoleWithWebIdentity`:
+
+1. **IAM → Roles → `<nombre-del-rol>` → pestaña Trust relationships → Edit trust policy**.
+2. Pegar el contenido de `trust-policy.json` y reemplazar `<CUENTA>` por el ID real de la cuenta (o dejar el `Federated` que ya tiene el rol, si apunta al mismo proveedor OIDC). Lo único que cambia es el `sub`, que ahora es una lista con los dos formatos.
+3. **Update policy**. El cambio rige de inmediato: no hay que tocar los Secrets de GitHub.
+4. En GitHub, **Actions → la ejecución fallida del CD → Re-run failed jobs**. No hace falta otro commit.
+
 ## 5. GitHub
 
 1. **Settings → Environments → New environment** `production`.
