@@ -135,24 +135,32 @@ flowchart LR
 - **No usamos** servicios con costo fijo (WAF, NAT Gateway, Route 53).
 - **Limpieza:** todo se elimina después de la evaluación. Los pasos están en [`infra/README.md`](infra/README.md#7-limpieza-jueves-10).
 
+### Por qué la imagen Docker es el artefacto de producción
+
+La imagen Docker (multi-stage, nginx sin privilegios) es la unidad que se construye, se prueba y se publica: la misma `Dockerfile` corre con `docker compose up --build` en local, en el job `docker` del CI y en el CD. En el CD no se vuelve a compilar fuera del contenedor: se construye la imagen de esa versión y se publican **exactamente los archivos que lleva dentro** (`docker create` + `docker cp` de `/usr/share/nginx/html`). Así lo que llega a producción es lo que se revisó en el pull request.
+
+Esos archivos se sirven desde S3 privado detrás de CloudFront en lugar de mantener el contenedor encendido (ECS Fargate, App Runner o EC2) porque la landing es estática: CloudFront entrega HTTPS administrado y caché en el borde con costo ≈ USD 0, mientras que un contenedor siempre encendido tiene costo fijo y necesita además un balanceador o una IP pública para el HTTPS. Si la landing pasara a tener lógica de servidor, la misma imagen podría correr en ECS Fargate detrás de la misma distribución de CloudFront.
+
 > **Estado:** S3, CloudFront (OAC + HTTPS), Budgets, el proveedor OIDC y el rol IAM están operativos. El environment `production` (solo `main`) tiene los Secrets `AWS_ROLE_ARN`, `S3_BUCKET` y `CF_DISTRIBUTION_ID` y la variable `PROD_URL`. El CD está operativo: primer deploy real en `43a8623` y versión vigente visible en el footer.
 
 ## Equipo
 
 - **P1 · Elias Necul** (`eneculb`): repositorio, ruleset de `main` (PR obligatorio, 1 aprobación, checks requeridos, sin bypass), Secret Scanning y Push Protection, environment `production` con sus Secrets, y landing React + Vite con la versión en el footer y en la etiqueta `meta`.
 - **P2 · Isaac Andrade** (`Isaac-Andrade970`): imagen Docker multi-stage (Node compila, nginx sin privilegios sirve con el usuario 101 en el puerto 8080), `.dockerignore`, `compose.yaml` y job `docker` del CI con build y escaneo Trivy.
-- **P3**: calidad e integración continua: ESLint, 3 pruebas con Vitest y Testing Library, y job `calidad` del CI (`npm ci`, lint, pruebas y `npm audit`).
+- **P3 · Bastian González** (`Bvvvstian98`): calidad e integración continua: ESLint, 3 pruebas con Vitest y Testing Library, y job `calidad` del CI (`npm ci`, lint, pruebas y `npm audit`).
 - **P4 · Benjamin Delgado** (`benyiyiiyi`): infraestructura AWS: bucket S3 privado, CloudFront con OAC y HTTPS, acceso a AWS desde GitHub por OIDC con un rol de mínimo privilegio, datos del environment `production` y control de costos con AWS Budgets.
-- **P5 · Favio Muñoz**: despliegue continuo (`cd.yml`: imagen → S3 → CloudFront con OIDC y verificación con `curl`), medición de tiempos, Plan B y README.
+- **P5 · Favio Muñoz** (`icyfavvi`): despliegue continuo (`cd.yml`: imagen → S3 → CloudFront con OIDC y verificación con `curl`), medición de tiempos, Plan B y README.
 
 ## Plan B (demo)
 
 En caso de contingencia durante la presentación en vivo, el último run exitoso del CD queda registrado aquí:
 
-- **Último run exitoso de CD:** https://github.com/eneculb/DentaRed/actions/runs/48158117869 (commit `bbbb075`)
+- **Último run exitoso de CD:** https://github.com/eneculb/DentaRed/actions/runs/48183099746 (commit `a21d920`, merge del PR #10)
 
 > Se reemplaza el miércoles 9 por el run del último merge antes de las 22:00 h, junto con capturas de cada paso.
 
 ## Uso de IA
 
-Se utilizaron asistentes de IA (Claude y Gemini en Antigravity) como apoyo para redactar documentación y revisar workflows. Todo cambio fue revisado, probado y aprobado por integrantes del equipo mediante pull requests; ningún secreto ni credencial fue compartido con la IA.
+Se utilizaron asistentes de IA (Claude y Gemini en Antigravity) como apoyo para redactar documentación y revisar workflows. Todo cambio fue revisado, probado y aprobado por integrantes del equipo mediante pull requests.
+
+En el computador de P1, Claude Code además operó GitHub con la sesión de ese integrante (configuración del ruleset y del environment `production`, carga de sus Secrets, revisión y merge de PRs), siempre con su autorización explícita. Ningún secreto, token ni clave quedó en el repositorio: AWS se usa con OIDC y los datos del despliegue están solo en GitHub Secrets.
