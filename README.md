@@ -155,9 +155,10 @@ Esos archivos se sirven desde S3 privado detrás de CloudFront en lugar de mante
 
 En caso de contingencia durante la presentación en vivo, el último run exitoso del CD queda registrado aquí:
 
-- **Último run exitoso de CD:** https://github.com/eneculb/DentaRed/actions/runs/48183099746 (commit `a21d920`, merge del PR #10)
+- **Último run exitoso de CD:** https://github.com/eneculb/DentaRed/actions/runs/48200715385 (commit `571145d`, merge del PR #12: imagen con `apk upgrade`)
+- **Historial de despliegues:** https://github.com/eneculb/DentaRed/actions/workflows/cd.yml
 
-> Se reemplaza el miércoles 9 por el run del último merge antes de las 22:00 h, junto con capturas de cada paso.
+> Es el run del último merge que cambió la landing o el pipeline. Los merges posteriores solo tocan documentación; sus runs también quedan en el historial.
 
 ## Uso de IA
 
