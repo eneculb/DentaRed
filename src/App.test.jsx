@@ -17,5 +17,5 @@ test("lista al menos 3 servicios", () => {
 test("el footer muestra la versión desplegada", () => {
   vi.stubEnv("VITE_APP_VERSION", "abc1234");
   render(<App />);
-  expect(screen.getByTestId("version")).toHaveTextContent("abc1234");
+  expect(screen.getByTestId("version")).toHaveTextContent("version-incorrecta");
 });
