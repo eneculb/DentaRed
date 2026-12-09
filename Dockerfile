@@ -14,6 +14,9 @@ RUN npm run build
 
 # Etapa 2: nginx sin privilegios, solo con los archivos compilados (variante slim: solo nginx, más liviana)
 FROM nginxinc/nginx-unprivileged:1.30-alpine-slim AS runtime
+# Parches de seguridad de Alpine: necesita root solo para esto, abajo vuelve a USER 101
+USER root
+RUN apk upgrade --no-cache
 COPY --from=builder /app/dist /usr/share/nginx/html
 EXPOSE 8080
 USER 101
