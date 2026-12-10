@@ -188,3 +188,11 @@ a {
   font-family: ui-monospace, "Cascadia Code", Consolas, monospace;
   color: #ffffff;
 }
+
+.banner {
+  padding: 0.6rem 1rem;
+  background: #14a097;
+  color: #ffffff;
+  text-align: center;
+  font-weight: 600;
+}
